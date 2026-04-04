@@ -208,3 +208,32 @@ export async function getTodayStats(date: string): Promise<{ total: number; succ
     rate: row.success / row.total,
   };
 }
+
+/** 配置ごとの直近N試行を取得（苦手アラート用） */
+export async function getRecentAttemptsByPosition(
+  positionId: string,
+  limit: number,
+): Promise<Attempt[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<AttemptRow>(
+    'SELECT * FROM attempts WHERE position_id = ? ORDER BY created_at DESC LIMIT ?',
+    [positionId, limit],
+  );
+  return rows.map(rowToAttempt).reverse(); // 古い順に戻す
+}
+
+/** 全配置の直近N日間の試行数を取得（偏りアラート用） */
+export async function getAttemptCountsByPosition(
+  dateFrom: string,
+): Promise<{ positionId: string; count: number }[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ position_id: string; count: number }>(
+    `SELECT a.position_id, COUNT(*) as count
+     FROM attempts a
+     JOIN sessions s ON s.id = a.session_id
+     WHERE s.date >= ?
+     GROUP BY a.position_id`,
+    [dateFrom],
+  );
+  return rows.map((r) => ({ positionId: r.position_id, count: r.count }));
+}
